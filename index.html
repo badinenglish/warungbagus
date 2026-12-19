@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Kasir Toko</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#000080">
+<meta name="color-scheme" content="light">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Kasir Toko">
+<style>
+  :root { --beige: #f5f5dc; --navy: #000080; --terra: #e35336; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--beige); color: var(--navy); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  #app { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: var(--beige); display: none; }
+  .screen { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 24px; overflow: auto; }
+  .screen.on { display: flex; }
+  .card { width: 100%; max-width: 440px; background: var(--beige); border: 2px solid var(--navy); border-radius: 22px; box-shadow: 6px 6px 0 var(--terra); padding: 22px; }
+  h1 { margin: 0 0 6px; font-size: 1.4rem; letter-spacing: -0.02em; }
+  p { margin: 0 0 14px; }
+  label { display: block; font-weight: 700; margin-bottom: 6px; }
+  input { width: 100%; padding: 12px 14px; font: inherit; color: var(--navy); background: transparent; border: 2px solid rgba(0,0,128,.4); border-radius: 14px; }
+  input:focus { outline: 0; border-color: var(--navy); }
+  button, .btn { display: inline-block; margin-top: 14px; padding: 12px 18px; font: inherit; font-weight: 800; color: var(--navy); background: var(--terra); border: 2px solid var(--navy); border-radius: 14px; box-shadow: 3px 3px 0 var(--navy); cursor: pointer; text-decoration: none; }
+  button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--navy); }
+  .ghost { background: transparent; box-shadow: none; }
+  .err { color: #b3261e; font-weight: 700; min-height: 1.4em; margin: 8px 0 0; }
+  .small { font-size: .85rem; opacity: .75; margin-top: 14px; }
+  .spin { width: 34px; height: 34px; border-radius: 50%; border: 4px solid rgba(0,0,128,.18); border-top-color: var(--navy); animation: sp 0.9s linear infinite; margin: 0 auto; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  #load { background: var(--beige); }
+</style>
+</head>
+<body>
+<iframe id="app" title="Kasir Toko" allow="clipboard-write; fullscreen; autoplay" referrerpolicy="no-referrer-when-downgrade"></iframe>
+
+<div id="load" class="screen"><div style="text-align:center"><div class="spin"></div><p class="small" id="loadMsg">Memuat kasir…</p></div></div>
+
+<div id="setup" class="screen">
+  <div class="card">
+    <h1>Pasang Kasir Toko</h1>
+    <p>Tempel alamat aplikasi kasir (alamat <b>Web app</b> dari Apps Script, berakhiran <code>/exec</code>). Cukup sekali; alamat disimpan di perangkat ini.</p>
+    <label for="u">Alamat aplikasi</label>
+    <input id="u" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+    <p class="err" id="e"></p>
+    <button id="save" type="button">Simpan dan buka</button>
+  </div>
+</div>
+
+<div id="off" class="screen">
+  <div class="card">
+    <h1>Tidak ada internet</h1>
+    <p>Kasir butuh internet untuk membaca dan mencatat data. Sambungkan dulu, lalu coba lagi.</p>
+    <button id="retry" type="button">Coba lagi</button>
+  </div>
+</div>
+
+<div id="stuck" class="screen">
+  <div class="card">
+    <h1>Kasir belum terbuka?</h1>
+    <p>Kalau layar masih kosong atau meminta masuk Google, buka aplikasinya langsung sekali untuk masuk, lalu kembali ke sini.</p>
+    <a class="btn" id="direct" href="#" target="_blank" rel="noopener">Buka langsung</a>
+    <button class="ghost" id="again" type="button">Muat ulang</button>
+    <button class="ghost" id="change" type="button">Ubah alamat</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  var KEY = 'kasir_app_url';
+  var $ = function (id) { return document.getElementById(id); };
+  var app = $('app');
+  function get() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
+  function put(v) { try { if (v) localStorage.setItem(KEY, v); else localStorage.removeItem(KEY); } catch (e) {} }
+  function show(id) {
+    ['load', 'setup', 'off', 'stuck'].forEach(function (k) { $(k).classList.toggle('on', k === id); });
+    app.style.display = id === null ? 'block' : 'none';
+  }
+  function valid(v) { return /^https:\/\/script\.google\.com\/(a\/[^\/]+\/)?macros\/s\/[\w-]+\/(exec|dev)$/.test(v); }
+  var timer = null;
+  function open() {
+    var url = get();
+    if (!url) { show('setup'); return; }
+    if (!navigator.onLine) { show('off'); return; }
+    show('load'); clearTimeout(timer);
+    var done = false;
+    app.onload = function () { done = true; clearTimeout(timer); show(null); };
+    app.src = url;
+    $('direct').href = url;
+    timer = setTimeout(function () { if (!done) show('stuck'); }, 20000);
+  }
+  $('save').onclick = function () {
+    var v = $('u').value.trim().replace(/[?#].*$/, '');
+    if (!valid(v)) { $('e').textContent = 'Alamat tidak dikenali. Harus berbentuk https://script.google.com/macros/s/…/exec'; return; }
+    put(v); $('e').textContent = ''; open();
+  };
+  $('u').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('save').click(); });
+  $('retry').onclick = open; $('again').onclick = function () { app.removeAttribute('src'); open(); };
+  $('change').onclick = function () { $('u').value = get(); show('setup'); };
+  window.addEventListener('online', function () { if ($('off').classList.contains('on')) open(); });
+  if (/[?&]setup=1/.test(location.search)) put('');
+  if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  open();
+})();
+</script>
+</body>
+</html>
